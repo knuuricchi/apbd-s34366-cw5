@@ -12,6 +12,7 @@ namespace LegacyRenewalApp
             bool includePremiumSupport,
             bool useLoyaltyPoints)
         {
+            // 1. Walidacja danych wejsciowych
             if (customerId <= 0)
             {
                 throw new ArgumentException("Customer id must be positive");
@@ -35,6 +36,8 @@ namespace LegacyRenewalApp
             string normalizedPlanCode = planCode.Trim().ToUpperInvariant();
             string normalizedPaymentMethod = paymentMethod.Trim().ToUpperInvariant();
 
+            
+            // 2. Pobranie danych zewnetrznych
             var customerRepository = new CustomerRepository();
             var planRepository = new SubscriptionPlanRepository();
 
@@ -46,10 +49,13 @@ namespace LegacyRenewalApp
                 throw new InvalidOperationException("Inactive customers cannot renew subscriptions");
             }
 
+            // 3. Obliczenie kwoty bazowej
             decimal baseAmount = (plan.MonthlyPricePerSeat * seatCount * 12m) + plan.SetupFee;
             decimal discountAmount = 0m;
             string notes = string.Empty;
 
+            // 4. Logika dla znizek
+            //znizka X
             if (customer.Segment == "Silver")
             {
                 discountAmount += baseAmount * 0.05m;
@@ -71,6 +77,7 @@ namespace LegacyRenewalApp
                 notes += "education discount; ";
             }
 
+            //znizka lojalnosciowa
             if (customer.YearsWithCompany >= 5)
             {
                 discountAmount += baseAmount * 0.07m;
@@ -82,6 +89,7 @@ namespace LegacyRenewalApp
                 notes += "basic loyalty discount; ";
             }
 
+            //znizka od wielkosci zespolu
             if (seatCount >= 50)
             {
                 discountAmount += baseAmount * 0.12m;
@@ -98,6 +106,7 @@ namespace LegacyRenewalApp
                 notes += "small team discount; ";
             }
 
+            //znizka za punkty lojalnosciowe
             if (useLoyaltyPoints && customer.LoyaltyPoints > 0)
             {
                 int pointsToUse = customer.LoyaltyPoints > 200 ? 200 : customer.LoyaltyPoints;
@@ -112,6 +121,7 @@ namespace LegacyRenewalApp
                 notes += "minimum discounted subtotal applied; ";
             }
 
+            // 5. Dodatkowe oplaty
             decimal supportFee = 0m;
             if (includePremiumSupport)
             {
@@ -157,6 +167,7 @@ namespace LegacyRenewalApp
                 throw new ArgumentException("Unsupported payment method");
             }
 
+            // 6. Obliczenie podatku i kwoty koncowej
             decimal taxRate = 0.20m;
             if (customer.Country == "Poland")
             {
@@ -185,6 +196,7 @@ namespace LegacyRenewalApp
                 notes += "minimum invoice amount applied; ";
             }
 
+            // 7. Stworzenie i zapis faktury
             var invoice = new RenewalInvoice
             {
                 InvoiceNumber = $"INV-{DateTime.UtcNow:yyyyMMdd}-{customerId}-{normalizedPlanCode}",
@@ -203,7 +215,8 @@ namespace LegacyRenewalApp
             };
 
             LegacyBillingGateway.SaveInvoice(invoice);
-
+            
+            // 8. Wyslanie powiadomienia email do klienta
             if (!string.IsNullOrWhiteSpace(customer.Email))
             {
                 string subject = "Subscription renewal invoice";
