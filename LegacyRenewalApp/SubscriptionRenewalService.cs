@@ -3,6 +3,7 @@ using LegacyRenewalApp.GetOuterData;
 using LegacyRenewalApp.ValidatingInputData;
 using LegacyRenewalApp.Discounts;
 using LegacyRenewalApp.Fees;
+using LegacyRenewalApp.Taxes;
 
 namespace LegacyRenewalApp
 {
@@ -13,6 +14,7 @@ namespace LegacyRenewalApp
         private readonly ISubscriptionPlanRepository _planRepository;
         private readonly IDiscountCalc _discountCalc;
         private readonly IFeeCalc _feeCalc;
+        private readonly ITaxCalc _taxCalc;
         
         public SubscriptionRenewalService()
         {
@@ -21,6 +23,7 @@ namespace LegacyRenewalApp
             _planRepository = new SubscriptionPlanRepository();
             _discountCalc = new DiscountCalc();
             _feeCalc = new FeeCalc();
+            _taxCalc = new TaxCalc();
         }
         
         public RenewalInvoice CreateRenewalInvoice(
@@ -71,34 +74,16 @@ namespace LegacyRenewalApp
             notes += feeResult.Notes;
             
             // 6. Obliczenie podatku i kwoty koncowej
-            decimal taxRate = 0.20m;
-            if (customer.Country == "Poland")
-            {
-                taxRate = 0.23m;
-            }
-            else if (customer.Country == "Germany")
-            {
-                taxRate = 0.19m;
-            }
-            else if (customer.Country == "Czech Republic")
-            {
-                taxRate = 0.21m;
-            }
-            else if (customer.Country == "Norway")
-            {
-                taxRate = 0.25m;
-            }
-
-            decimal taxBase = subtotalAfterDiscount + supportFee + paymentFee;
-            decimal taxAmount = taxBase * taxRate;
-            decimal finalAmount = taxBase + taxAmount;
-
-            if (finalAmount < 500m)
-            {
-                finalAmount = 500m;
-                notes += "minimum invoice amount applied; ";
-            }
-
+            var taxRes = _taxCalc.CalcTax(
+                customer.Country, 
+                subtotalAfterDiscount, 
+                supportFee, 
+                paymentFee);
+            
+            decimal taxAmount = taxRes.TaxAmount;
+            decimal finalAmount = taxRes.FinalAmount;
+            notes += taxRes.Notes;
+            
             // 7. Stworzenie i zapis faktury
             var invoice = new RenewalInvoice
             {
