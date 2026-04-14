@@ -1,9 +1,17 @@
 using System;
+using LegacyRenewalApp.ValidatingInputData;
 
 namespace LegacyRenewalApp
 {
     public class SubscriptionRenewalService
     {
+        private readonly IInputDataValidator _inputDataValidator;
+        
+        public SubscriptionRenewalService()
+        {
+            _inputDataValidator = new InputDataValidator();
+        }
+        
         public RenewalInvoice CreateRenewalInvoice(
             int customerId,
             string planCode,
@@ -13,28 +21,10 @@ namespace LegacyRenewalApp
             bool useLoyaltyPoints)
         {
             // 1. Walidacja danych wejsciowych
-            if (customerId <= 0)
-            {
-                throw new ArgumentException("Customer id must be positive");
-            }
+            _inputDataValidator.Validate(customerId, planCode, seatCount, paymentMethod);
 
-            if (string.IsNullOrWhiteSpace(planCode))
-            {
-                throw new ArgumentException("Plan code is required");
-            }
-
-            if (seatCount <= 0)
-            {
-                throw new ArgumentException("Seat count must be positive");
-            }
-
-            if (string.IsNullOrWhiteSpace(paymentMethod))
-            {
-                throw new ArgumentException("Payment method is required");
-            }
-
-            string normalizedPlanCode = planCode.Trim().ToUpperInvariant();
-            string normalizedPaymentMethod = paymentMethod.Trim().ToUpperInvariant();
+            string normalizedPlanCode = Normalize(planCode);
+            string normalizedPaymentMethod = Normalize(paymentMethod);
 
             
             // 2. Pobranie danych zewnetrznych
@@ -229,5 +219,7 @@ namespace LegacyRenewalApp
 
             return invoice;
         }
+        
+        private string Normalize(string value) => value?.Trim().ToUpperInvariant();
     }
 }
