@@ -2,6 +2,7 @@ using System;
 using LegacyRenewalApp.GetOuterData;
 using LegacyRenewalApp.ValidatingInputData;
 using LegacyRenewalApp.Discounts;
+using LegacyRenewalApp.Fees;
 
 namespace LegacyRenewalApp
 {
@@ -11,12 +12,15 @@ namespace LegacyRenewalApp
         private readonly ICustomerRepository _customerRepository;
         private readonly ISubscriptionPlanRepository _planRepository;
         private readonly IDiscountCalc _discountCalc;
+        private readonly IFeeCalc _feeCalc;
         
         public SubscriptionRenewalService()
         {
             _inputDataValidator = new InputDataValidator();
             _customerRepository = new CustomerRepository();
             _planRepository = new SubscriptionPlanRepository();
+            _discountCalc = new DiscountCalc();
+            _feeCalc = new FeeCalc();
         }
         
         public RenewalInvoice CreateRenewalInvoice(
@@ -52,52 +56,20 @@ namespace LegacyRenewalApp
             decimal discountAmount = result.Amount;
             string notes = result.Notes;
             
-            // 5. Dodatkowe oplaty
-            decimal supportFee = 0m;
-            if (includePremiumSupport)
-            {
-                if (normalizedPlanCode == "START")
-                {
-                    supportFee = 250m;
-                }
-                else if (normalizedPlanCode == "PRO")
-                {
-                    supportFee = 400m;
-                }
-                else if (normalizedPlanCode == "ENTERPRISE")
-                {
-                    supportFee = 700m;
-                }
+            decimal subtotalAfterDiscount = baseAmount - discountAmount;
+            
+            //5. Oplaty dodatkowe
+            var feeResult = _feeCalc.CalcFees(
+                normalizedPlanCode, 
+                includePremiumSupport, 
+                normalizedPaymentMethod, 
+                subtotalAfterDiscount
+            );
 
-                notes += "premium support included; ";
-            }
-
-            decimal paymentFee = 0m;
-            if (normalizedPaymentMethod == "CARD")
-            {
-                paymentFee = (subtotalAfterDiscount + supportFee) * 0.02m;
-                notes += "card payment fee; ";
-            }
-            else if (normalizedPaymentMethod == "BANK_TRANSFER")
-            {
-                paymentFee = (subtotalAfterDiscount + supportFee) * 0.01m;
-                notes += "bank transfer fee; ";
-            }
-            else if (normalizedPaymentMethod == "PAYPAL")
-            {
-                paymentFee = (subtotalAfterDiscount + supportFee) * 0.035m;
-                notes += "paypal fee; ";
-            }
-            else if (normalizedPaymentMethod == "INVOICE")
-            {
-                paymentFee = 0m;
-                notes += "invoice payment; ";
-            }
-            else
-            {
-                throw new ArgumentException("Unsupported payment method");
-            }
-
+            decimal supportFee = feeResult.SupportFee;
+            decimal paymentFee = feeResult.PaymentFee;
+            notes += feeResult.Notes;
+            
             // 6. Obliczenie podatku i kwoty koncowej
             decimal taxRate = 0.20m;
             if (customer.Country == "Poland")
