@@ -1,6 +1,7 @@
 using System;
 using LegacyRenewalApp.GetOuterData;
 using LegacyRenewalApp.ValidatingInputData;
+using LegacyRenewalApp.Discounts;
 
 namespace LegacyRenewalApp
 {
@@ -9,6 +10,7 @@ namespace LegacyRenewalApp
         private readonly IInputDataValidator _inputDataValidator;
         private readonly ICustomerRepository _customerRepository;
         private readonly ISubscriptionPlanRepository _planRepository;
+        private readonly IDiscountCalc _discountCalc;
         
         public SubscriptionRenewalService()
         {
@@ -44,76 +46,12 @@ namespace LegacyRenewalApp
 
             // 3. Obliczenie kwoty bazowej
             decimal baseAmount = (plan.MonthlyPricePerSeat * seatCount * 12m) + plan.SetupFee;
-            decimal discountAmount = 0m;
-            string notes = string.Empty;
 
             // 4. Logika dla znizek
-            //znizka X
-            if (customer.Segment == "Silver")
-            {
-                discountAmount += baseAmount * 0.05m;
-                notes += "silver discount; ";
-            }
-            else if (customer.Segment == "Gold")
-            {
-                discountAmount += baseAmount * 0.10m;
-                notes += "gold discount; ";
-            }
-            else if (customer.Segment == "Platinum")
-            {
-                discountAmount += baseAmount * 0.15m;
-                notes += "platinum discount; ";
-            }
-            else if (customer.Segment == "Education" && plan.IsEducationEligible)
-            {
-                discountAmount += baseAmount * 0.20m;
-                notes += "education discount; ";
-            }
-
-            //znizka lojalnosciowa
-            if (customer.YearsWithCompany >= 5)
-            {
-                discountAmount += baseAmount * 0.07m;
-                notes += "long-term loyalty discount; ";
-            }
-            else if (customer.YearsWithCompany >= 2)
-            {
-                discountAmount += baseAmount * 0.03m;
-                notes += "basic loyalty discount; ";
-            }
-
-            //znizka od wielkosci zespolu
-            if (seatCount >= 50)
-            {
-                discountAmount += baseAmount * 0.12m;
-                notes += "large team discount; ";
-            }
-            else if (seatCount >= 20)
-            {
-                discountAmount += baseAmount * 0.08m;
-                notes += "medium team discount; ";
-            }
-            else if (seatCount >= 10)
-            {
-                discountAmount += baseAmount * 0.04m;
-                notes += "small team discount; ";
-            }
-
-            //znizka za punkty lojalnosciowe
-            if (useLoyaltyPoints && customer.LoyaltyPoints > 0)
-            {
-                int pointsToUse = customer.LoyaltyPoints > 200 ? 200 : customer.LoyaltyPoints;
-                discountAmount += pointsToUse;
-                notes += $"loyalty points used: {pointsToUse}; ";
-            }
-
-            decimal subtotalAfterDiscount = baseAmount - discountAmount;
-            if (subtotalAfterDiscount < 300m)
-            {
-                subtotalAfterDiscount = 300m;
-                notes += "minimum discounted subtotal applied; ";
-            }
-
+            DiscountResult result = _discountCalc.CalculateTotalDiscount(customer, plan, baseAmount, seatCount, useLoyaltyPoints);
+            decimal discountAmount = result.Amount;
+            string notes = result.Notes;
+            
             // 5. Dodatkowe oplaty
             decimal supportFee = 0m;
             if (includePremiumSupport)
