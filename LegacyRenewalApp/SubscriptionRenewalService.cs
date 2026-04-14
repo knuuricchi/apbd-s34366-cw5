@@ -1,4 +1,5 @@
 using System;
+using LegacyRenewalApp.GetOuterData;
 using LegacyRenewalApp.ValidatingInputData;
 
 namespace LegacyRenewalApp
@@ -6,10 +7,14 @@ namespace LegacyRenewalApp
     public class SubscriptionRenewalService
     {
         private readonly IInputDataValidator _inputDataValidator;
+        private readonly ICustomerRepository _customerRepository;
+        private readonly ISubscriptionPlanRepository _planRepository;
         
         public SubscriptionRenewalService()
         {
             _inputDataValidator = new InputDataValidator();
+            _customerRepository = new CustomerRepository();
+            _planRepository = new SubscriptionPlanRepository();
         }
         
         public RenewalInvoice CreateRenewalInvoice(
@@ -28,16 +33,14 @@ namespace LegacyRenewalApp
 
             
             // 2. Pobranie danych zewnetrznych
-            var customerRepository = new CustomerRepository();
-            var planRepository = new SubscriptionPlanRepository();
-
-            var customer = customerRepository.GetById(customerId);
-            var plan = planRepository.GetByCode(normalizedPlanCode);
+            var customer = _customerRepository.GetById(customerId);
+            var plan = _planRepository.GetByCode(normalizedPlanCode);
 
             if (!customer.IsActive)
             {
                 throw new InvalidOperationException("Inactive customers cannot renew subscriptions");
             }
+            
 
             // 3. Obliczenie kwoty bazowej
             decimal baseAmount = (plan.MonthlyPricePerSeat * seatCount * 12m) + plan.SetupFee;
