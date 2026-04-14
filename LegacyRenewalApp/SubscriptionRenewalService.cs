@@ -4,6 +4,7 @@ using LegacyRenewalApp.ValidatingInputData;
 using LegacyRenewalApp.Discounts;
 using LegacyRenewalApp.Fees;
 using LegacyRenewalApp.Taxes;
+using LegacyRenewalApp.BillingServices;
 
 namespace LegacyRenewalApp
 {
@@ -15,6 +16,7 @@ namespace LegacyRenewalApp
         private readonly IDiscountCalc _discountCalc;
         private readonly IFeeCalc _feeCalc;
         private readonly ITaxCalc _taxCalc;
+        private readonly IBillingService _billingService;
         
         public SubscriptionRenewalService()
         {
@@ -24,6 +26,7 @@ namespace LegacyRenewalApp
             _discountCalc = new DiscountCalc();
             _feeCalc = new FeeCalc();
             _taxCalc = new TaxCalc();
+            _billingService = new BillingService();
         }
         
         public RenewalInvoice CreateRenewalInvoice(
@@ -87,22 +90,21 @@ namespace LegacyRenewalApp
             // 7. Stworzenie i zapis faktury
             var invoice = new RenewalInvoice
             {
-                InvoiceNumber = $"INV-{DateTime.UtcNow:yyyyMMdd}-{customerId}-{normalizedPlanCode}",
                 CustomerName = customer.FullName,
                 PlanCode = normalizedPlanCode,
-                PaymentMethod = normalizedPaymentMethod,
                 SeatCount = seatCount,
-                BaseAmount = Math.Round(baseAmount, 2, MidpointRounding.AwayFromZero),
-                DiscountAmount = Math.Round(discountAmount, 2, MidpointRounding.AwayFromZero),
-                SupportFee = Math.Round(supportFee, 2, MidpointRounding.AwayFromZero),
-                PaymentFee = Math.Round(paymentFee, 2, MidpointRounding.AwayFromZero),
-                TaxAmount = Math.Round(taxAmount, 2, MidpointRounding.AwayFromZero),
-                FinalAmount = Math.Round(finalAmount, 2, MidpointRounding.AwayFromZero),
+                PaymentMethod = normalizedPaymentMethod,
+                BaseAmount = baseAmount,
+                DiscountAmount = discountAmount,
+                SupportFee = supportFee,
+                PaymentFee = paymentFee,
+                TaxAmount = taxAmount,
+                FinalAmount = finalAmount,
                 Notes = notes.Trim(),
-                GeneratedAt = DateTime.UtcNow
+                GeneratedAt = DateTime.Now
             };
 
-            LegacyBillingGateway.SaveInvoice(invoice);
+            _billingService.SaveInvoice(invoice);
             
             // 8. Wyslanie powiadomienia email do klienta
             if (!string.IsNullOrWhiteSpace(customer.Email))
@@ -112,7 +114,7 @@ namespace LegacyRenewalApp
                     $"Hello {customer.FullName}, your renewal for plan {normalizedPlanCode} " +
                     $"has been prepared. Final amount: {invoice.FinalAmount:F2}.";
 
-                LegacyBillingGateway.SendEmail(customer.Email, subject, body);
+                _billingService.SendEmail(customer.Email, subject, body);
             }
 
             return invoice;
